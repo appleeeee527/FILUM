@@ -7,7 +7,7 @@
 <title>FILUM 5.7.2 Beta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
 <style id="filum-styles">
 /* styles/theme.css */
@@ -9340,6 +9340,18 @@ img[data-photo54]:not([src]) {
 </style>
 
 
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./filum-180.png">
+<link rel="icon" type="image/png" href="./filum-192.png">
+<meta name="apple-mobile-web-app-title" content="FILUM">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<script>
+if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'})
+    .catch(err => console.warn('离线功能未启用',err));
+}
+</script>
 </head>
 <body>
 <div id="device" data-theme="ivory" data-view="home">
