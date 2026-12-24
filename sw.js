@@ -1,6 +1,6 @@
 const base = self.registration.scope;
 const prefix = 'filum-shell:' + base + ':';
-const version = prefix + '5.9.0-1';
+const version = prefix + '5.9.1-1';
 const home = new URL('index.html', base).href;
 const assets = ['manifest.webmanifest','filum-180.png','filum-192.png','filum-512.png']
   .map(file => new URL(file, base).href);

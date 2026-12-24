@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FAF9F6">
-<title>FILUM 5.9.0 Beta</title>
+<title>FILUM 5.9.1 Beta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -9756,7 +9756,7 @@ if ('serviceWorker' in navigator && window.isSecureContext && location.protocol 
     <!-- ============================================================ 设置 -->
     <section class="view" id="view-settings">
       <div id="settings-index">
-        <div class="compactTitle"><button type="button" onclick="go('home')" aria-label="返回首页">‹　设置</button><small class="eyebrow">FILUM 5.9.0 Beta</small></div>
+        <div class="compactTitle"><button type="button" onclick="go('home')" aria-label="返回首页">‹　设置</button><small class="eyebrow">FILUM 5.9.1 Beta</small></div>
         <div class="settings-index">
           
           <button class="setting-row" type="button" onclick="openDetail('storyrun')"><span class="index" data-art="watch"></span><span><strong>故事与运行</strong><small>Opening / Time / Run Rules</small></span><span class="chevron">›</span></button>
@@ -9816,7 +9816,7 @@ if ('serviceWorker' in navigator && window.isSecureContext && location.protocol 
 </div>
 
 <script>
-const APP_VERSION="5.9.0 Beta";
+const APP_VERSION="5.9.1 Beta";
 </script>
 <script>
 /* vendor/fflate.js */
@@ -21869,6 +21869,79 @@ const assets52 = (() => {
 
 </script>
 <script>
+/* settings/recover.js */
+// Repair only punctuation inside one response. Never invent missing fields or close a partial object.
+function repairDraft591(input) {
+  const s = input
+    .trim()
+    .replace(/^<think\b[^>]*>[\s\S]*?<\/think>/i, '')
+    .trim();
+  const first = s.search(/[{[]/);
+  if (first < 0) return s;
+  let out = s.slice(0, first),
+    q = false;
+  for (let i = first; i < s.length; i++) {
+    const ch = s[i];
+    if (q && ch === '\\') {
+      out += ch + (s[++i] ?? '');
+      continue;
+    }
+    if (q && ch < ' ') {
+      out += JSON.stringify(ch).slice(1, -1);
+      continue;
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < s.length && /\s/.test(s[j])) j++;
+      if (q && j < s.length && !':,}]'.includes(s[j])) {
+        out += '\\"';
+        continue;
+      }
+      q = !q;
+    }
+    if (!q && ch === ',') {
+      let j = i + 1;
+      while (j < s.length && /\s/.test(s[j])) j++;
+      if (s[j] === ']' || s[j] === '}') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+function readDraft591(raw, log = {}, depth = 0) {
+  let obj;
+  try {
+    obj = object52(raw, log);
+  } catch {
+    const fixed = repairDraft591(raw);
+    try {
+      obj = object52(fixed, log);
+      log.parse = '本地修复成功';
+    } catch {
+      log.parse = '失败';
+      log.validation = '未执行';
+      const t = fixed.replace(/\x60{3}\s*$/, '').trim();
+      if (!t.includes('{')) throw Error('回复中没有找到卡片 JSON');
+      if (!t.endsWith('}')) throw Error('未找到完整的卡片结尾，回复可能被截断');
+      let where = '';
+      try {
+        JSON.parse(t.slice(t.indexOf('{')));
+      } catch (e) {
+        const m = e.message.match(/position (\d+)/);
+        if (m) where = '（对象内约第 ' + (+m[1] + 1) + ' 字符）';
+      }
+      throw Error('卡片 JSON 格式有误或包含多个对象' + where + '，请检查引号和分隔符');
+    }
+  }
+  if (!depth && (obj.choices || obj.candidates || obj.output || obj.content || obj.output_text)) {
+    const body = content52(obj);
+    if (!body) throw Error('响应中没有可读取的正文');
+    return readDraft591(body, log, 1);
+  }
+  return obj;
+}
+
+;
 /* settings/writer.js */
 const writer58 = (() => {
   const box = document.getElementById('writer58'),
@@ -21918,7 +21991,7 @@ const writer58 = (() => {
 追加配角(npc)：直接按要求生成一句话NPC，写清身份性格和行动特点，不重问背景，不生成玩家、开场或世界书，不擅自开新故事。
 补充世界书(books)：只生成所需条目，不写人设、关系或开场。
 不清楚的细节给合理默认值。世界书每条有分组、标题、正文；只把全程必要的背景规则设为always，地点、事件、组织等局部信息设为keyword并提供精准别名关键词，逗号分隔。`;
-  const schema = `只返回完整合法JSON，字符串内换行转义。不需要的数组留空。
+  const schema = `只返回一个合法 JSON 对象，禁止解释或代码围栏。正文对话用中文引号，字符串内换行必须写成双字符 \\n，禁止直接换行。不需要的数组留空。
 {"mode":"story","roles":[{"kind":"role","name":"姓名","description":"设定"}],"player":null,"relations":[{"a":1,"b":0,"label":"同事"}],"books":[{"group":"世界观","title":"标题","content":"正文","loadMode":"keyword","keywords":"词一,词二"}],"opening":{"title":"开场名","place":"地点","date":"故事日期","time":"时刻","text":"正文"}}
 mode只能为story、npc、books，后两者opening和player务必为null。player用{name,description}。roles中kind为role或npc。关系每对仅一条，数字0表示玩家，新人物按顺序从1开始；若关联已有角色，a为新人物编号，b写字符串"@已有姓名"。不要把已有角色加入roles。仅正式角色按以下要求写长设定：
 角色 description 分【角色设定】和【扮演指令】，用简明具体的句子写性别年龄身高身份、嗜好外貌、成长经历、核心动机、行为与心理、语言习惯、困境和改变的可能。多人要各有生活、立场和声口。
@@ -22086,31 +22159,50 @@ mode只能为story、npc、books，后两者opening和player务必为null。play
       ],
     };
     const log = traceRequest('创作', c);
-    const raw = await text52(log, c, body, ctl);
-    if (ctl.signal.aborted) return;
-    if (talk) d.chat.push([note, raw]);
-    else {
-      let next;
-      try {
-        next = normalize(JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi, '')), true);
-      } catch (e) {
-        throw Error(
-          (e instanceof SyntaxError ? '模型没有返回完整卡片' : e.message) +
-            '，请重试或更换模型。草稿已保留。',
-        );
+    let raw;
+    try {
+      raw = await text52(log, c, body, ctl);
+      if (ctl.signal.aborted) return;
+      if (talk) {
+        d.chat.push([note, raw]);
+        log.parse = '纯文本';
+      } else {
+        const obj = readDraft591(raw, log);
+        const next = normalize(obj, true);
+        acceptDraft(next);
       }
-      d.card = next;
-      d.start = !!next.opening;
-      d.apply = !!next.player;
-      d.friends = [];
-      d.chat = [];
-      step = 1;
+      log.validation = talk ? '无需校验' : '成功';
+      log.status = '成功';
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      if (raw && !talk) {
+        recovery = L51.logText(redactDiagnostics(raw, c.key));
+        issue = e.message;
+        draw();
+        box.querySelector('#recover591').scrollIntoView({ block: 'center' });
+      }
+      throw fail52(log, e);
     }
-    log.parse = '成功';
     d.note = '';
     cache();
     draw();
+    log.save = volatile ? '仅本页' : '已存草稿';
     if (talk) box.querySelector('[data-path=note]').scrollIntoView({ block: 'center' });
+  }
+  let recovery = '',
+    issue = '';
+  function acceptDraft(next) {
+    d.card = next;
+    d.start = !!next.opening;
+    d.apply = !!next.player;
+    d.friends = [];
+    d.chat = [];
+    step = 1;
+    recovery = '';
+    issue = '';
+  }
+  function recoverPanel() {
+    return `<details id="recover591" ${issue ? 'open' : ''}><summary>从响应恢复草稿 · 本地</summary><p>${E(issue)} 粘贴完整脱敏响应或卡片 JSON。仅在本页保留原文，刷新前请另存。无需调用模型。</p><textarea id="response591" rows="7" aria-label="待恢复响应">${E(recovery)}</textarea><div class="line">${btn('discard591', '清除原文')}${btn('recover591', '本地读取', true)}</div></details>`;
   }
   const btn = (act, label, hot = false) =>
     `<button data-do="${act}" class="${hot ? 'hot' : ''}">${E(label)}</button>`;
@@ -22295,10 +22387,15 @@ mode只能为story、npc、books，后两者opening和player务必为null。play
           `<div class="meta">${btn('api', '模型 · ' + S.api.model + ' ›')}${btn('reset', '清空草稿')}</div><p>共用剧场 API，消耗接口额度。</p>`;
       }
     }
+    if (step !== 2) main += '<div>' + recoverPanel() + '</div>';
     box.innerHTML = `<header>${btn('back', step ? '‹ 上一步' : '‹ 首页')}<b>创作</b>${btn('close', '关闭')}</header><section>${main}</section><footer><small></small><div class="line">${actions}</div></footer>`;
     cache();
   }
   box.oninput = (e) => {
+    if (e.target.id === 'response591') {
+      recovery = e.target.value;
+      return;
+    }
     const path = e.target.dataset.path;
     if (!path) return;
     const parts = path.split('.'),
@@ -22375,6 +22472,25 @@ mode只能为story、npc、books，后两者opening和player务必为null。play
     if (busy) return;
     try {
       if (a === 'close' || (a === 'back' && !step)) return close();
+      if (a === 'discard591') {
+        recovery = '';
+        issue = '';
+        draw();
+        return;
+      }
+      if (a === 'recover591') {
+        const obj = readDraft591(recovery);
+        const next = normalize(obj);
+        if (d.card && !confirm('读取成功，替换现有创作草稿？不会改动故事存档。')) return;
+        acceptDraft(next);
+        d.self = !!next.player;
+        d.multi = next.roles.filter((r) => r.kind === 'role').length > 1;
+        d.note = '';
+        d.idea = '';
+        d.ref = false;
+        draw();
+        return;
+      }
       if (a === 'api') {
         close();
         go('settings');
@@ -22390,6 +22506,8 @@ mode只能为story、npc、books，后两者opening和player务必为null。play
       if (a === 'single' || a === 'multi') d.multi = a === 'multi';
       if (a === 'reset') {
         if (!confirm('清空本机创作草稿和讨论？')) return;
+        recovery = '';
+        issue = '';
         d = blank();
         step = 0;
       }
@@ -22432,6 +22550,8 @@ mode只能为story、npc、books，后两者opening和player务必为null。play
         if (a === 'talk' || a === 'generate') return await ask(a === 'talk');
         const card = selected();
         if (await L51.importDraft(card, d.friends, a === 'play')) {
+          recovery = '';
+          issue = '';
           d = blank();
           step = 0;
           cache();
